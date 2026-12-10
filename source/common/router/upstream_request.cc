@@ -976,11 +976,18 @@ void UpstreamRequest::copyLocalReplyStreamInfoToDownstream(
   if (stream_info_.filterState()->hasIndexedData(StreamInfo::FilterStateIndex::LocalReplyOwner) &&
       !downstream_stream_info.filterState()->hasIndexedData(
           StreamInfo::FilterStateIndex::LocalReplyOwner)) {
-    downstream_stream_info.filterState()->setIndexedData(
-        StreamInfo::FilterStateIndex::LocalReplyOwner,
-        stream_info_.filterState()->getIndexedDataSharedMutableGeneric(
-            StreamInfo::FilterStateIndex::LocalReplyOwner),
-        StreamInfo::FilterState::LifeSpan::FilterChain);
+    auto shared_owner = stream_info_.filterState()->getIndexedDataSharedMutableGeneric(
+        StreamInfo::FilterStateIndex::LocalReplyOwner);
+    if (auto typed_owner = std::dynamic_pointer_cast<Http::LocalReplyOwnerObject>(shared_owner);
+        typed_owner != nullptr) {
+      downstream_stream_info.filterState()
+          ->setIndexedData<StreamInfo::FilterStateIndex::LocalReplyOwner>(
+              std::move(typed_owner), StreamInfo::FilterState::LifeSpan::FilterChain);
+    } else {
+      downstream_stream_info.filterState()->setIndexedData(
+          StreamInfo::FilterStateIndex::LocalReplyOwner, std::move(shared_owner),
+          StreamInfo::FilterState::LifeSpan::FilterChain);
+    }
   }
   if (stream_info_.hasResponseFlag(StreamInfo::CoreResponseFlag::DownstreamProtocolError)) {
     downstream_stream_info.setResponseFlag(StreamInfo::CoreResponseFlag::DownstreamProtocolError);

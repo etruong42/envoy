@@ -1428,10 +1428,15 @@ TEST_F(RouterUpstreamFilterTest, LocalReplyOwnerIsolatedOnRetryAndCopiedWhenForw
 
   ASSERT_TRUE(callbacks_.stream_info_.filterState()->hasIndexedData(
       StreamInfo::FilterStateIndex::LocalReplyOwner));
-  EXPECT_EQ("attempt_2_filter",
-            callbacks_.stream_info_.filterState()
-                ->getIndexedDataReadOnlyGeneric(StreamInfo::FilterStateIndex::LocalReplyOwner)
-                ->serializeAsString());
+  bool is_canonical = false;
+  EXPECT_NE(nullptr, callbacks_.stream_info_.filterState()->getIndexedDataReadOnlyCanonical(
+                         StreamInfo::FilterStateIndex::LocalReplyOwner, is_canonical));
+  EXPECT_TRUE(is_canonical);
+  const auto* local_reply_owner =
+      callbacks_.stream_info_.filterState()
+          ->getIndexedDataReadOnly<StreamInfo::FilterStateIndex::LocalReplyOwner>();
+  ASSERT_NE(nullptr, local_reply_owner);
+  EXPECT_EQ("attempt_2_filter", local_reply_owner->serializeAsString());
 }
 
 // Once a non-retried upstream filter local reply in decodeHeaders(end_stream=false) has completed

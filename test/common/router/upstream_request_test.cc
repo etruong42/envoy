@@ -805,6 +805,58 @@ TEST_F(UpstreamRequestTest, ResetStreamClearsRequestEncoderAfterUpstreamTxAndRxC
   upstream_request_.reset();
 }
 
+TEST_F(UpstreamRequestTest, CopyLocalReplyStreamInfoPreservesCanonicalLocalReplyOwner) {
+  initialize();
+  auto owner = std::make_shared<Http::LocalReplyOwnerObject>("upstream_filter");
+  upstream_request_->streamInfo()
+      .filterState()
+      ->setIndexedData<StreamInfo::FilterStateIndex::LocalReplyOwner>(
+          owner, StreamInfo::FilterState::LifeSpan::FilterChain);
+
+  NiceMock<StreamInfo::MockStreamInfo> downstream_info;
+  upstream_request_->copyLocalReplyStreamInfoToDownstream(downstream_info);
+
+  ASSERT_TRUE(
+      downstream_info.filterState()->hasIndexedData(StreamInfo::FilterStateIndex::LocalReplyOwner));
+  bool is_canonical = false;
+  const auto* raw_obj = downstream_info.filterState()->getIndexedDataReadOnlyCanonical(
+      StreamInfo::FilterStateIndex::LocalReplyOwner, is_canonical);
+  EXPECT_NE(nullptr, raw_obj);
+  EXPECT_TRUE(is_canonical);
+  const auto* copied =
+      downstream_info.filterState()
+          ->getIndexedDataReadOnly<StreamInfo::FilterStateIndex::LocalReplyOwner>();
+  ASSERT_NE(nullptr, copied);
+  EXPECT_EQ(owner.get(), copied);
+  EXPECT_EQ("upstream_filter", copied->serializeAsString());
+}
+
+TEST_F(UpstreamRequestTest, CopyLocalReplyStreamInfoPreservesNonCanonicalLocalReplyOwnerFallback) {
+  class NonCanonicalOwner : public StreamInfo::FilterState::Object {
+  public:
+    std::optional<std::string> serializeAsString() const override { return "custom_owner"; }
+  };
+
+  initialize();
+  auto custom = std::make_shared<NonCanonicalOwner>();
+  upstream_request_->streamInfo().filterState()->setData(
+      Http::LocalReplyFilterStateKey, custom, StreamInfo::FilterState::LifeSpan::FilterChain);
+
+  NiceMock<StreamInfo::MockStreamInfo> downstream_info;
+  upstream_request_->copyLocalReplyStreamInfoToDownstream(downstream_info);
+
+  ASSERT_TRUE(
+      downstream_info.filterState()->hasIndexedData(StreamInfo::FilterStateIndex::LocalReplyOwner));
+  bool is_canonical = false;
+  const auto* raw_obj = downstream_info.filterState()->getIndexedDataReadOnlyCanonical(
+      StreamInfo::FilterStateIndex::LocalReplyOwner, is_canonical);
+  EXPECT_EQ(custom.get(), raw_obj);
+  EXPECT_FALSE(is_canonical);
+  EXPECT_EQ(nullptr, downstream_info.filterState()
+                         ->getIndexedDataReadOnly<StreamInfo::FilterStateIndex::LocalReplyOwner>());
+  EXPECT_EQ("custom_owner", raw_obj->serializeAsString());
+}
+
 } // namespace
 } // namespace Router
 } // namespace Envoy
